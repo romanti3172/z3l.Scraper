@@ -5,10 +5,9 @@ Zyte API keeps the proxies, the browsers and the ban handling; the scraper keeps
 handlers. The loader is a `ServicePageLoader`: at most `MaxConcurrency` calls go at once, no new call starts while the
 scraper's handlers are behind, and a page that comes back blocked is loaded again in a browser.
 
-**It has not met the real API yet: that needs a Zyte API key.** The loader follows Zyte API's documentation
-([docs.zyte.com/zyte-api](https://docs.zyte.com/zyte-api/), read in November 2026), and its tests use a fake service that
-answers as the documentation says. The tests against the real API are written and wait for the key; what they should answer
-is in [TODO.md](TODO.md).
+The loader follows Zyte API's documentation ([docs.zyte.com/zyte-api](https://docs.zyte.com/zyte-api/), read in November
+2026) and was checked against the real API in December 2026; what the API does beyond its documentation is listed at the
+end.
 
 ## Use
 
@@ -78,12 +77,24 @@ var scraper = new Scraper(loader, new ScraperOptions { MaxConcurrency = 8 })    
     `options.Configure = (request, level, json) => json["device"] = "mobile";`. `ipType`, `session`, `actions`,
     `javascript`, `followRedirect` and the others work the same way.
 - **Credits.** Zyte API bills each page it gives, by the site's tier and the request type, and does not tell the price in its
-  answer: `loader.Credits` stays 0. The answered calls in `loader.ToString()` are the billed ones.
+  answer: `loader.Credits` stays 0. The answered calls in `loader.ToString()` are the billed ones. The id of a call
+  (`Request-Id`, for Zyte's support) comes on the page as the `Zyte-Request-Id` header.
 
 ## Tests against the real API
 
 `ZyteApiLiveTests` run against the real API when `Z3L_TEST_ZYTEAPI` holds an API key; the $5 of free credit of a new
 account is plenty. Without the key they are skipped, and the other tests use the fake service.
 
-They have not run: there is no key yet. [TODO.md](TODO.md) holds what the loader takes from the documentation or guesses
-where it says nothing, as questions for the first run with a key.
+What the real API does beyond its documentation (checked in December 2026):
+- An error is `application/problem+json` with `type`, `title`, `status` and `detail`. A wrong key answers 401
+  `/auth/key-not-found` and does not repeat the key.
+- A site's 403 or 503 does not come in a 200: Zyte API retries it itself and answers 520 "Website Ban" (type
+  `/download/temporary-error`, `Retry-After: 60`), so the page goes to the browser. A site's 204 comes the same way, as a 520.
+- A site's own 500 comes in a 200 with `statusCode` 500 and an empty body, and its 404 with `statusCode` 404: no 520.
+- HEAD comes with `httpResponseBody` empty, and `statusCode` is in every answer, a browser's too.
+- With `browserHtml`, `httpResponseHeaders` are the main response's, its Content-Type included; JSON comes wrapped in HTML
+  (`<pre>`), as `NoBrowser` assumes.
+- A URL that holds another URL in its query (`redirect-to?url=https://...`) answers 520 `/download/website-ban`, "check
+  your URL query parameters", whatever the site does.
+- Every answer carries `Request-Id`; none carries the price.
+

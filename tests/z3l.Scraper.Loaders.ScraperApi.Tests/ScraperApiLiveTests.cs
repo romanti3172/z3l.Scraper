@@ -8,7 +8,7 @@ namespace z3l.Scraper.Loaders.ScraperApi.Tests;
 /// ScraperApiPageLoader against the real API: set Z3L_TEST_SCRAPERAPI to an API key (a free plan's key does; a run spends about 30
 /// credits, and takes some minutes: a page the API cannot get takes it 70 seconds). The pages are httpbin.org, example.com and
 /// quotes.toscrape.com. One test at a time: the free plan allows 5 calls at once, and more answer 429.
-/// The loader is written from the documentation; these tests check what it relies on, the documented and the rest.
+/// These tests check what the loader relies on, the documented and the rest: all passed against the real API in December 2026.
 /// </summary>
 [TestClass]
 [DoNotParallelize]
@@ -176,6 +176,20 @@ public sealed partial class ScraperApiLiveTests
         StringAssert.Contains(page.Text, "Example Domain");
         StringAssert.Contains(calls.Queries.Single(), "premium=true");
         Assert.AreEqual(10, loader.Credits);
+    }
+
+    [TestMethod]
+    [Timeout(120_000, CooperativeCancellation = true)]
+    public async Task AnImage_ComesBroken_AndFailsAtOnce()
+    {
+        var (loader, _) = Loader();
+        await using var _ = loader;
+
+        var image = await Assert.ThrowsAsync<NonRetryableException>(
+            () => loader.LoadAsync(new ScrapeRequest("https://httpbin.org/image/png"), CancellationToken.None));
+
+        StringAssert.Contains(image.Message, "image/png; charset=utf-8", "the API decodes images as UTF-8 and says so in their type");
+        Assert.AreEqual(1, loader.Credits, "billed all the same");
     }
 
     [TestMethod]

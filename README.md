@@ -779,17 +779,16 @@ public sealed class MyServiceLoader(string apiKey) : ServicePageLoader(new Servi
   through. `CallAsync` calls `LevelUp` itself when the service says the site resisted. `Credits` sums what `AddCredits`
   counted, and `ToString()` shows it with the counters.
 
-Such loaders come one package per service. The ScrapingBee one is on NuGet; the others wait in the repository until they
-are checked against the real API:
+Such loaders come one package per service. The ScrapingBee, ScraperAPI and Zyte API ones are on NuGet; the ZenRows one waits in the repository until it is
+checked against the real API:
 - [z3l.Scraper.Loaders.ScrapingBee](https://github.com/romanti3172/z3l.Scraper/blob/main/src/z3l.Scraper.Loaders.ScrapingBee/README.md),
   `new ScrapingBeePageLoader(new() { ApiKey = ..., MaxConcurrency = 10 })`: checked against the real API;
 - [z3l.Scraper.Loaders.ScraperApi](https://github.com/romanti3172/z3l.Scraper/blob/main/src/z3l.Scraper.Loaders.ScraperApi/README.md),
-  `new ScraperApiPageLoader(new() { ApiKey = ..., MaxConcurrency = 5 })`: written from ScraperAPI's documentation, not yet run against the real API;
+  `new ScraperApiPageLoader(new() { ApiKey = ..., MaxConcurrency = 5 })`: checked against the real API; images come broken from it;
 - [z3l.Scraper.Loaders.ZenRows](https://github.com/romanti3172/z3l.Scraper/blob/main/src/z3l.Scraper.Loaders.ZenRows/README.md),
   `new ZenRowsPageLoader(new() { ApiKey = ..., MaxConcurrency = 20 })`: written from ZenRows' documentation, not yet checked against the real API (that needs a key);
 - [z3l.Scraper.Loaders.ZyteApi](https://github.com/romanti3172/z3l.Scraper/blob/main/src/z3l.Scraper.Loaders.ZyteApi/README.md),
-  `new ZyteApiPageLoader(new() { ApiKey = ..., MaxConcurrency = 50 })`: it follows Zyte API's documentation and has not met the real API yet,
-  which needs a key ([TODO](https://github.com/romanti3172/z3l.Scraper/blob/main/src/z3l.Scraper.Loaders.ZyteApi/TODO.md)).
+  `new ZyteApiPageLoader(new() { ApiKey = ..., MaxConcurrency = 50 })`: checked against the real API.
 
 Text is decoded the way browsers do it: a byte order mark, the Content-Type charset, then `<meta charset>` or the
 XML declaration, then UTF-8. Labels sites use but .NET does not know (`cp1251`, `win-1251`, `utf8`) are understood,

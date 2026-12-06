@@ -71,8 +71,8 @@ public sealed class ScraperApiPageLoaderOptions : ServicePageLoaderOptions
 }
 
 /// <summary>
-/// Loads pages through the ScraperAPI endpoint: a call per page, the service's proxies, browsers and captcha handling. Written from
-/// ScraperAPI's documentation, not yet checked against the real API. The page comes back as the API gives it: the status (200, and 404
+/// Loads pages through the ScraperAPI endpoint: a call per page, the service's proxies, browsers and captcha handling. Checked against
+/// the real API in December 2026. The page comes back as the API gives it: the status (200, and 404
 /// and 410 as they are), the headers (<c>sa-credit-cost</c> among them), the body in UTF-8, and the final URL when
 /// <c>sa-final-url</c> tells it.
 /// <list type="bullet">
@@ -82,7 +82,9 @@ public sealed class ScraperApiPageLoaderOptions : ServicePageLoaderOptions
 /// tried for 70 seconds and had no page; not billed) is retried at the same level: it does not tell whether the site refused, failed
 /// or did not answer. Only a 500 with <c>sa-statuscode</c> 403, 429 or 503, the site refusing, sends the page one level up.
 /// <see cref="ServicePageLoader.Credits"/> sums <c>sa-credit-cost</c>.</item>
-/// <item>A wrong key (401), no credits left or a call above <c>max_cost</c> (403), and a bad call (400) fail the page at once.</item>
+/// <item>A wrong key (401), no credits left, a call above <c>max_cost</c> or a level the plan does not have (403), and a bad call
+/// (400) fail the page at once. A site's own 403 never comes as 403: it comes as a 500 with <c>sa-statuscode</c> 403.</item>
+/// <item>Images come broken (decoded as UTF-8; SVG and PDF come whole): such a page fails at once, billed.</item>
 /// <item>GET, POST and PUT go to the site with their body; the request's headers go with <c>keep_headers=true</c>.</item>
 /// <item>The API tries a page for up to 70 seconds, and bills a call given up before that: keep
 /// <see cref="ServicePageLoaderOptions.CallTimeout"/> above it (3 minutes by default).</item>
@@ -172,7 +174,7 @@ public sealed class ScraperApiPageLoader : ServicePageLoader
                 throw new NonRetryableException("ScraperAPI: a wrong API key (401)");
             case 403:
                 throw new NonRetryableException(
-                    $"ScraperAPI: no credits left, or the call costs more than max_cost (403): {await ErrorOf(answer, cancellationToken).ConfigureAwait(false)}");
+                    $"ScraperAPI refused the call (403: no credits left, above max_cost, or a level the plan does not have): {await ErrorOf(answer, cancellationToken).ConfigureAwait(false)}");
             case 429:
                 throw new RemoteLoadException("ScraperAPI: too many calls at once (429): set MaxConcurrency to the plan's limit");
             case 500:
@@ -237,6 +239,15 @@ public sealed class ScraperApiPageLoader : ServicePageLoader
             AddCredits(credits);
         }
 
+        var given = answer.Content.Headers.ContentType?.ToString();
+        if (BrokenFile(given))
+        {
+            // checked in December 2026: PNG, JPEG and WebP come decoded as UTF-8, every bad byte turned into EF BF BD, with a charset
+            // added to their type; a PDF comes whole and without one. Billed all the same
+            throw new NonRetryableException(
+                $"ScraperAPI gives this file broken ({given}: decoded as UTF-8): load images with another loader");
+        }
+
         var body = await answer.Content.ReadAsByteArrayAsync(cancellationToken).ConfigureAwait(false);
         var url = headers.TryGetValue("sa-final-url", out var final) && Uri.TryCreate(final, UriKind.Absolute, out var finalUri)
             ? finalUri.AbsoluteUri
@@ -256,6 +267,23 @@ public sealed class ScraperApiPageLoader : ServicePageLoader
         && (contentType.Contains("html", StringComparison.OrdinalIgnoreCase) || contentType.Contains("xml", StringComparison.OrdinalIgnoreCase))
             ? contentType + "; charset=utf-8"
             : contentType;
+
+    /// <summary>
+    /// A file the API broke: a type that is not text (an image, not SVG) with a charset, which the API adds when it decodes the bytes
+    /// as UTF-8. A PDF keeps its bytes and comes without a charset.
+    /// </summary>
+    internal static bool BrokenFile(string? contentType)
+    {
+        if (contentType == null || !contentType.Contains("charset", StringComparison.OrdinalIgnoreCase)) return false;
+        var type = contentType.Split(';')[0].Trim();
+        return !(type.StartsWith("text/", StringComparison.OrdinalIgnoreCase)
+            || type.Contains("html", StringComparison.OrdinalIgnoreCase)
+            || type.Contains("xml", StringComparison.OrdinalIgnoreCase)
+            || type.Contains("json", StringComparison.OrdinalIgnoreCase)
+            || type.Contains("javascript", StringComparison.OrdinalIgnoreCase)
+            || type.Contains("csv", StringComparison.OrdinalIgnoreCase)
+            || type.Contains("x-www-form-urlencoded", StringComparison.OrdinalIgnoreCase));
+    }
 
     /// <summary>What the site answered the API (<c>sa-statuscode</c>); null when the header is not there.</summary>
     private static int? SiteStatusOf(HttpResponseMessage answer) =>

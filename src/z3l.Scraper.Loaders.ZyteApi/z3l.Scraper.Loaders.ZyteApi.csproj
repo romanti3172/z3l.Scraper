@@ -7,8 +7,6 @@
     <AssemblyName>z3l.Scraper.Loaders.ZyteApi</AssemblyName>
     <!-- the JSON of the calls is written and read without reflection: the analyzers check it -->
     <IsAotCompatible>true</IsAotCompatible>
-    <!-- not published yet: it has not met the real API -->
-    <IsPackable>false</IsPackable>
   </PropertyGroup>
 
   <PropertyGroup Label="Package">

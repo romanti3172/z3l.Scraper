@@ -283,6 +283,28 @@ public sealed class ScraperApiTests
     }
 
     [TestMethod]
+    [Timeout(30_000, CooperativeCancellation = true)]
+    public async Task AnImage_TheApiBroke_FailsAtOnce_AndAPdfComesWhole()
+    {
+        var api = new FakeScraperApi(call => call.Query["url"].EndsWith(".png", StringComparison.Ordinal)
+            ? Answer("�PNG\r\n", contentType: "image/png; charset=utf-8")
+            : Answer("%PDF-1.4 %%EOF", contentType: "application/pdf"));
+        await using var loader = new ScraperApiPageLoader(Options(api));
+
+        var image = await Assert.ThrowsAsync<NonRetryableException>(() => loader.LoadAsync(new ScrapeRequest("https://example.com/a.png"), CancellationToken.None));
+        var pdf = await loader.LoadAsync(new ScrapeRequest("https://example.com/a.pdf"), CancellationToken.None);
+
+        StringAssert.Contains(image.Message, "decoded as UTF-8");
+        Assert.AreEqual("application/pdf", pdf.ContentType);
+        Assert.AreEqual(2, loader.Credits, "the broken image is billed too");
+        Assert.IsTrue(ScraperApiPageLoader.BrokenFile("image/jpeg; charset=utf-8"));
+        Assert.IsFalse(ScraperApiPageLoader.BrokenFile("image/svg+xml; charset=utf-8"));
+        Assert.IsFalse(ScraperApiPageLoader.BrokenFile("application/json; charset=utf-8"));
+        Assert.IsFalse(ScraperApiPageLoader.BrokenFile("image/png"));
+        Assert.IsFalse(ScraperApiPageLoader.BrokenFile(null));
+    }
+
+    [TestMethod]
     public async Task ACallTimeoutUnder70Seconds_IsWarnedAbout()
     {
         var shortCalls = new Warnings();

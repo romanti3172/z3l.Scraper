@@ -5,8 +5,6 @@
   <PropertyGroup>
     <RootNamespace>z3l.Scraper.Loaders.ScraperApi</RootNamespace>
     <AssemblyName>z3l.Scraper.Loaders.ScraperApi</AssemblyName>
-    <!-- not published yet: written from the documentation, not checked against the real API -->
-    <IsPackable>false</IsPackable>
   </PropertyGroup>
 
   <PropertyGroup Label="Package">
