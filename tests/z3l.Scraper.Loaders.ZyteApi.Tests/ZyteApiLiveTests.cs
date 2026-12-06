@@ -7,7 +7,7 @@ namespace z3l.Scraper.Loaders.ZyteApi.Tests;
 /// <summary>
 /// ZyteApiPageLoader against the real API: set Z3L_TEST_ZYTEAPI to an API key (the $5 of free credit of a new account do; a run makes
 /// about 20 calls, a few of them in a browser). The pages are httpbin.org, example.com, quotes.toscrape.com and api.country.is. These
-/// tests follow Zyte API's documentation: they have not run against the real API yet. One test at a time, as for the other services.
+/// tests passed against the real API in December 2026. One test at a time, as for the other services.
 /// </summary>
 [TestClass]
 [DoNotParallelize]
@@ -89,11 +89,13 @@ public sealed class ZyteApiLiveTests
         var (loader, _) = Loader();
         await using var _ = loader;
 
-        var page = await loader.LoadAsync(new ScrapeRequest("https://httpbin.org/redirect-to?url=https://example.com/"), CancellationToken.None);
+        // not redirect-to?url=...: Zyte API takes a URL in the query for a ban (520, "check your URL query parameters")
+        var page = await loader.LoadAsync(new ScrapeRequest("https://httpbin.org/redirect/2"), CancellationToken.None);
         var missing = await ScraperOf(loader).RunToListAsync("https://httpbin.org/status/404");
 
-        Assert.AreEqual("https://example.com/", page.Url);
-        StringAssert.Contains(page.Text, "Example Domain");
+        Assert.AreEqual("https://httpbin.org/get", page.Url);
+        StringAssert.Contains(page.Text, "\"url\": \"https://httpbin.org/get\"");
+        Assert.IsTrue(page.Headers.ContainsKey("Zyte-Request-Id"));
         Assert.AreEqual(FailureReason.NotFound, missing.Failed.Single().Reason, "the site's 404 comes in statusCode");
     }
 

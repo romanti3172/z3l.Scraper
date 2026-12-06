@@ -301,6 +301,8 @@ public sealed class ZyteApiPageLoader : ServicePageLoader
             var url = StringOf(root, "url") is { } final && Uri.TryCreate(final, UriKind.Absolute, out var uri) ? uri.AbsoluteUri : request.Url;
             var headers = SiteHeadersOf(root);
             headers.TryGetValue("Content-Type", out var contentType);
+            // Zyte API's id of the call, for its support; the answer carries no price
+            if (answer.Headers.TryGetValues("Request-Id", out var ids)) headers["Zyte-Request-Id"] = string.Join(", ", ids);
 
             if (root.TryGetProperty("httpResponseBody", out var encoded) && encoded.ValueKind == JsonValueKind.String)
             {

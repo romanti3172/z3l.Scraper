@@ -5,8 +5,8 @@ ScraperAPI keeps the proxies, the browsers and the captchas; the scraper keeps t
 handlers. The loader is a `ServicePageLoader`: at most `MaxConcurrency` calls go at once (the plan's limit), no new call
 starts while the scraper's handlers are behind, and a page that comes back blocked is loaded again with stronger proxies.
 
-**The loader follows [ScraperAPI's documentation](https://docs.scraperapi.com) and has not met the real API yet.** What it
-assumes beyond the documentation is listed at the end; the tests against the real API check it.
+The loader follows [ScraperAPI's documentation](https://docs.scraperapi.com) and was checked against the real API in December
+2026; what the API does beyond its documentation is listed at the end.
 
 ## Use
 
@@ -46,14 +46,16 @@ var scraper = new Scraper(loader, new ScraperOptions { MaxConcurrency = 8 })    
   | ultra premium (`ultra_premium=true`, paid plans) | 30 | 75; no headers; a page up to 10 minutes old from the cache |
 
   Some domains cost more: Amazon, Walmart and eBay 5, Google and Bing 25, LinkedIn 30.
-- **500.** The API tries a page for up to 70 seconds, then answers 500, not billed. The documentation gives no reason with
-  it: the site may have refused, failed or not answered. So a 500 is retried at the same level, and only a 500 with
-  `sa-statuscode` 403, 429 or 503 (the site refused) goes one level up. When your sites refuse the standard proxies, start
+- **500.** The API tries a page for up to 70 seconds, then answers 500, not billed, with what the site answered in
+  `sa-statuscode`. A 500 with `sa-statuscode` 403, 429 or 503 (the site refused) goes one level up; any other 500 (the site
+  failed or did not answer) is retried at the same level. When your sites refuse the standard proxies, start
   higher: `options.Levels.Remove(ScraperApiProxy.Standard)`.
 - **Errors.** These fail the page at once:
   - a wrong key (401);
-  - no credits left this month, or a call that costs more than `max_cost` (403);
-  - a bad call (400).
+  - no credits left this month, a call that costs more than `max_cost`, or a level the plan does not have (403; the free
+    plan has no ultra premium proxies);
+  - a bad call (400);
+  - an image: the API breaks it (see below), and bills the call.
 
   These are retried:
   - too many calls at once (429);
@@ -75,11 +77,17 @@ var scraper = new Scraper(loader, new ScraperOptions { MaxConcurrency = 8 })    
 spends about 30 credits and takes some minutes, since a page the API cannot get takes it 70 seconds. Without the key they are
 skipped, and the other tests use a fake service that answers as the documentation says.
 
-Nobody has run them yet: that needs a ScraperAPI key, and there is none. The open questions are in [TODO.md](TODO.md).
-What the loader assumes beyond the documentation, and the tests check:
-- The site's headers come back with the page, and `sa-final-url` gives the final URL: the documentation shows both only in
-  the results of the async API.
-- A 500 may carry the site's status in `sa-statuscode`; without it no 500 sends a page one level up.
-- The site's own statuses other than 404 (403, 5xx) come as 500, not as they are: a 403 as it is would read as the API's own
-  403 and fail the page at once.
+What the real API does beyond its documentation (checked in December 2026, a free plan):
+- The site's headers come back with the page, and `sa-final-url` gives the final URL.
+- The site's own statuses other than 404 and 410 (403, 503, 5xx) come as a 500 with the site's status in `sa-statuscode`, so a
+  403 is always the API's own. The API gives up on a refusing site in 25–45 seconds, not 70.
 - The Content-Type of a POST or PUT body reaches the site without `keep_headers`.
+- A page in another charset (koi8-r, windows-1251) comes in UTF-8, Content-Type saying `charset=utf-8`, while its
+  `<meta charset>` still names the old one: the Content-Type wins.
+- Images break: PNG, JPEG and WebP come decoded as UTF-8 (every bad byte turned into `EF BF BD`, the file about twice as
+  long), and their Content-Type gets `charset=utf-8`. `binary_target=true` answers "The file type you are trying to scrape is
+  not supported". SVG and PDF come whole. The loader fails such a page at once; load images with another loader.
+- With `follow_redirect=false` a redirect comes as 200 with an empty body, `sa-statuscode` 302, and no Location.
+- The free plan takes 5 calls at once and has premium proxies; ultra premium answers 403 "Your current plan does not allow
+  you to use our premium proxies".
+- A 401 says "Unauthorized request, please make sure your API key is valid." and does not repeat the key.
