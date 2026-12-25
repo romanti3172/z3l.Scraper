@@ -740,7 +740,7 @@ public sealed class ProxyTests
 
     /// <summary>
     /// An https proxy (TLS to the proxy) whose certificate names another host. It answers http pages itself; behind a CONNECT it
-    /// plays the site, with a self-signed certificate of the site's name.
+    /// plays the site, with a self-signed certificate of the site's name. tlsToProxy false: an http proxy that does the same.
     /// </summary>
     private sealed class FakeTlsProxy : IDisposable
     {
@@ -749,8 +749,11 @@ public sealed class ProxyTests
         private const string Page = "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: 28\r\n\r\n<html><body>ok</body></html>";
         private readonly TcpListener _listener = new(IPAddress.Loopback, 0);
 
-        public FakeTlsProxy()
+        private readonly bool _tlsToProxy;
+
+        public FakeTlsProxy(bool tlsToProxy = true)
         {
+            _tlsToProxy = tlsToProxy;
             _listener.Start();
             _ = AcceptAsync();
         }
@@ -775,8 +778,8 @@ public sealed class ProxyTests
             {
                 try
                 {
-                    await using var proxy = new SslStream(client.GetStream());
-                    await proxy.AuthenticateAsServerAsync(new SslServerAuthenticationOptions { ServerCertificate = ProxyCertificate.Value });
+                    await using Stream proxy = _tlsToProxy ? new SslStream(client.GetStream()) : client.GetStream();
+                    if (proxy is SslStream tls) await tls.AuthenticateAsServerAsync(new SslServerAuthenticationOptions { ServerCertificate = ProxyCertificate.Value });
                     while (await ReadRequestLineAsync(proxy) is { } requestLine)
                     {
                         Requests.Enqueue(requestLine);
@@ -868,6 +871,40 @@ public sealed class ProxyTests
 
         Assert.AreEqual($"CONNECT {Site}:443 HTTP/1.1", tls.Requests.Single());     // the proxy's certificate was taken
         Assert.IsInstanceOfType<AuthenticationException>(error.InnerException);      // the site's self-signed one was not
+    }
+
+    [TestMethod]
+    [Timeout(30_000, CooperativeCancellation = true)]
+    [DataRow(false)]    // an http proxy
+    [DataRow(true)]     // an https one: its own certificate is of another name as well
+    public async Task Loader_ProxyThatReplacesTheSitesCertificate_WorksOnlyWithAcceptAnyCertificateThroughProxy(bool tlsToProxy)
+    {
+        using var fake = new FakeTlsProxy(tlsToProxy);
+        var line = $"{(tlsToProxy ? "https" : "http")}://127.0.0.1:{fake.Port}";
+
+        using (var strict = new HttpPageLoader(new HttpPageLoaderOptions { Proxies = new ProxyList([line]), AcceptAnyProxyCertificate = true }))
+        {
+            var error = await Assert.ThrowsAsync<HttpRequestException>(() => strict.LoadAsync($"https://{Site}/p/1", CancellationToken.None));
+            Assert.IsInstanceOfType<AuthenticationException>(error.InnerException);
+        }
+
+        using var http = new HttpPageLoader(new HttpPageLoaderOptions { Proxies = new ProxyList([line]), AcceptAnyCertificateThroughProxy = true });
+        Assert.AreEqual(200, (await http.LoadAsync($"https://{Site}/p/1", CancellationToken.None)).StatusCode);
+
+        using var one = new HttpPageLoader(new HttpPageLoaderOptions { Proxy = new WebProxy(line), AcceptAnyCertificateThroughProxy = true });
+        Assert.AreEqual(200, (await one.LoadAsync($"https://{Site}/p/1", CancellationToken.None)).StatusCode);
+    }
+
+    [TestMethod]
+    [Timeout(30_000, CooperativeCancellation = true)]
+    public async Task Loader_AcceptAnyCertificateThroughProxy_ChecksTheSiteWithoutAProxy()
+    {
+        using var site = new FakeTlsProxy();        // a TLS server with a certificate of another name, asked directly
+        using var loader = new HttpPageLoader(new HttpPageLoaderOptions { AcceptAnyCertificateThroughProxy = true });
+
+        var error = await Assert.ThrowsAsync<HttpRequestException>(() => loader.LoadAsync($"https://127.0.0.1:{site.Port}/", CancellationToken.None));
+
+        Assert.IsInstanceOfType<AuthenticationException>(error.InnerException);
     }
 
     [TestMethod]
