@@ -44,6 +44,15 @@ public class HttpClientPageLoaderOptions
     /// </summary>
     public bool AcceptAnyProxyCertificate { get; set; }
 
+    /// <summary>
+    /// Through a proxy of any kind, take every certificate: the sites' ones too, and the proxy's own (<see cref="AcceptAnyProxyCertificate"/>
+    /// is then not needed). Many free proxies open the TLS of the sites and show a certificate of their own; without this they fail every
+    /// https page. Such a proxy reads all the traffic and may change it: do not send logins, cookies of accounts or keys through it, and
+    /// do not trust a page more than the proxy. Loads without a proxy (none in <see cref="Proxy"/> and <see cref="Proxies"/>) check
+    /// certificates as always. False by default.
+    /// </summary>
+    public bool AcceptAnyCertificateThroughProxy { get; set; }
+
     /// <summary>Keep cookies between the requests of a session (one cookie jar per session).</summary>
     public bool UseCookies { get; set; } = true;
 
@@ -134,7 +143,11 @@ public abstract class HttpClientPageLoader : BlockAwarePageLoader, IDisposable
         {
             handler.Proxy = proxy;     // without it the system proxy (HTTP_PROXY, Windows settings) is used
         }
-        if (Options.AcceptAnyProxyCertificate && (proxy as WebProxy)?.Address is { Scheme: "https" } address)
+        if (Options.AcceptAnyCertificateThroughProxy && proxy != null)
+        {
+            handler.SslOptions.RemoteCertificateValidationCallback = (_, _, _, _) => true;
+        }
+        else if (Options.AcceptAnyProxyCertificate && (proxy as WebProxy)?.Address is { Scheme: "https" } address)
         {
             // one callback checks the TLS to the proxy and the TLS to the sites inside it: they differ by the host they are for
             var proxyHost = address.IdnHost.Trim('[', ']');

@@ -339,6 +339,12 @@ before `@` it may also be URL-encoded (`%40` for `@`).
 address often shows a certificate of a host name, or a self-signed one: `AcceptAnyProxyCertificate = true` takes any
 certificate from https proxies, while the sites' certificates are checked as always. Such TLS only hides the traffic from
 listeners: as with an http proxy, someone in the middle could pose as the proxy and see its login and the http pages.
+
+Many free proxies, http and socks ones too, open the TLS of the sites and show a certificate of their own, so every https
+page fails. `AcceptAnyCertificateThroughProxy = true` takes any certificate, the sites' and the proxy's, in the loads that go
+through a proxy. Such a proxy reads all the traffic and may change it: use it for public pages only, never with a login,
+cookies of an account or a key.
+
 What proxy sellers call an "HTTPS proxy" is usually a plain http proxy that tunnels https pages with CONNECT: write it as
 `http://`. An http proxy that cannot CONNECT loads http pages only.
 
