@@ -2,6 +2,8 @@
 
 Block-aware web scraping engine for .NET 9, .NET 10 and .NET 11.
 
+**[Website](https://scraper.fasthtmlparser.com/)** · [Guide: a complete crawler](https://fasthtmlparser.com/guides/dotnet-crawler) · [NuGet](https://www.nuget.org/packages/z3l.Scraper) · [Benchmarks](https://github.com/romanti3172/z3l.Scraper/tree/main/benchmarks) · [License](#license)
+
 You write what to take from a page; the scraper takes care of the rest: a request queue with priorities and
 de-duplication, parallel loading, retries with backoff, recognising blocked, missing and cut-off pages,
 rotating proxies, rate and time limits, and streaming results while the scraping goes on. HTML is parsed with
@@ -930,5 +932,11 @@ The spans:
 
 ## License
 
-Free for companies under USD 1M annual revenue and under 100 employees; others need a commercial license.
-See [LICENSE.md](https://github.com/romanti3172/z3l.Scraper/blob/main/LICENSE.md). The commercial license is one payment of USD 1,000 for all z3l libraries, z3l.FastHtmlParser included.
+**Source-available.** Free for individuals and for companies with fewer than 100 people and under about USD 1 million
+annual revenue, commercial use included. Larger organizations pay once: USD 1,000 for every z3l library, all versions
+([commercial license](https://github.com/romanti3172/z3l.FastHtmlParser/blob/main/COMMERCIAL-LICENSE.md),
+[pricing](https://fasthtmlparser.com/#pricing)).
+
+The free part is the [PolyForm Small Business License 1.0.0](https://polyformproject.org/licenses/small-business/1.0.0)
+(SPDX `PolyForm-Small-Business-1.0.0`) with additional permissions: see [LICENSE.md](https://github.com/romanti3172/z3l.Scraper/blob/main/LICENSE.md). It is not an
+OSI open-source license.
